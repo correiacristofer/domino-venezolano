@@ -4,9 +4,18 @@ class Game {
   /// Points a team needs to win the partida.
   static const int targetScore = 100;
 
-  /// Upper bound for a single mano: every pip in a double-six set (28 fichas)
-  /// adds up to 168, so no valid mano can score more than that.
-  static const int maxManoPoints = 168;
+  /// Upper bound for a single mano. A mano scores the pips still held by the
+  /// losing pareja, so part of the set is always on the table or in the
+  /// winners' hands. An exhaustive search over every deal and every legal
+  /// sequence of plays of a double-six set with 4 players gives 112 as the
+  /// most the losers can be left holding when someone domina, and 107 when
+  /// the game se tranca, so 112 bounds both. (168, the sum of all 28 fichas,
+  /// was the old limit and cannot happen.) The search is in
+  /// tool/reglas/max_mano.mjs: `node tool/reglas/max_mano.mjs` checks it.
+  ///
+  /// It only limits what can be entered: saved partidas with a bigger mano,
+  /// which older versions accepted, still open as they were.
+  static const int maxManoPoints = 112;
 
   final String team1Name;
   final String team2Name;
@@ -87,6 +96,27 @@ class Game {
     final playerId = playingOrder[orderIndex];
     return _getPlayerInfo(playerId)['teamIndex'] as int;
   }
+
+  /// Index in [playingOrder] of the player who salió (put down the first
+  /// ficha) in the mano at [manoIndex], 0-based, of [rounds].
+  ///
+  /// Nothing extra is stored: the salida moves one seat along [playingOrder]
+  /// every mano and [currentTurnIndex] is who sale in the mano after the last
+  /// one, so counting back gives every earlier salida. It stays right after
+  /// undoing (the turn goes back with the mano) and after a revancha (the new
+  /// partida starts at 0 with its own order).
+  int starterOrderIndexOf(int manoIndex) {
+    RangeError.checkValidIndex(manoIndex, rounds, 'manoIndex');
+    // Dart's % never returns a negative value for a positive divisor.
+    return (currentTurnIndex - rounds.length + manoIndex) % 4;
+  }
+
+  /// Name of the player who salió in the mano at [manoIndex], 0-based.
+  String starterNameOf(int manoIndex) =>
+      playerNameAt(starterOrderIndexOf(manoIndex));
+
+  /// Number, 1-based, of the mano about to be played.
+  int get nextManoNumber => rounds.length + 1;
 
   String get nextPlayerName => playerNameAt(currentTurnIndex);
   String get nextTeamName => teamNameAt(currentTurnIndex);

@@ -98,21 +98,22 @@ class _GameScreenState extends State<GameScreen> {
     final losingTeamName =
         losingTeamIndex == 0 ? game.team1Name : game.team2Name;
 
-    final entry = await showDialog<_ManoEntry>(
+    final points = await showDialog<int>(
       context: context,
+      // A double tap on the panel would open and close it, and a tap outside
+      // would drop what was typed: it closes with Cancelar or back only.
+      barrierDismissible: false,
       builder: (context) => _AddManoDialog(
         winningTeamName: winningTeamName,
         losingTeamName: losingTeamName,
+        manoNumber: game.nextManoNumber,
+        starterName: game.nextPlayerName,
         successColor: _successColor,
       ),
     );
-    if (entry == null || !mounted) return;
+    if (points == null || !mounted) return;
 
-    final saved = provider.addMano(
-      losingTeamIndex,
-      entry.points,
-      isTranca: entry.isTranca,
-    );
+    final saved = provider.addMano(losingTeamIndex, points);
     if (!saved) return;
     _playClick();
 
@@ -124,9 +125,7 @@ class _GameScreenState extends State<GameScreen> {
 
     // Show contextual Venezuelan phrase based on points scored
     final messenger = ScaffoldMessenger.of(context);
-    final phrase = entry.isTranca
-        ? provider.getTrancaPhrase()
-        : provider.getManoPhrase(entry.points);
+    final phrase = provider.getManoPhrase(points);
     messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -148,7 +147,7 @@ class _GameScreenState extends State<GameScreen> {
     final updated = provider.currentGame!;
     final winnerScore =
         winningTeamIndex == 0 ? updated.team1Score : updated.team2Score;
-    final justCrossed75 = winnerScore >= 75 && winnerScore - entry.points < 75;
+    final justCrossed75 = winnerScore >= 75 && winnerScore - points < 75;
     if (justCrossed75) {
       Future.delayed(const Duration(milliseconds: 1900), () {
         if (!mounted) return;
@@ -172,6 +171,21 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Future<void> _confirmUndo(Game game) async {
+    if (!await _askUndo(game) || !mounted) return;
+    context.read<GameProvider>().undoLastMano();
+  }
+
+  /// From the result: a mano anotated wrong (45 instead of 4) may have closed
+  /// the partida. Same confirmation as "Borrar última"; cancelling leaves
+  /// the result on screen. Undoing also takes the win off the revanchas
+  /// scoreboard, and the dialog comes back if the partida reaches 100 again.
+  Future<void> _correctLastMano(Game game, BuildContext dialogContext) async {
+    if (!await _askUndo(game) || !mounted || !dialogContext.mounted) return;
+    Navigator.of(dialogContext).pop();
+    context.read<GameProvider>().undoLastMano();
+  }
+
+  Future<bool> _askUndo(Game game) async {
     final last = game.rounds.last;
     final winningTeamName =
         last.losingTeamIndex == 0 ? game.team2Name : game.team1Name;
@@ -204,8 +218,7 @@ class _GameScreenState extends State<GameScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    context.read<GameProvider>().undoLastMano();
+    return confirmed == true;
   }
 
   /// iPad presents the share sheet as a popover anchored to this rect;
@@ -288,7 +301,7 @@ class _GameScreenState extends State<GameScreen> {
         'Partidas: ${game.team1Name} ${provider.team1Wins} - ${provider.team2Wins} ${game.team2Name}';
     final winner = game.winner;
     final header = winner != null
-        ? '🏆 ¡$winner ganó la partida!'
+        ? '🏆 Ganador: $winner'
         : '🎲 Domino Venezolano - Partida en curso';
     return '''$header
 
@@ -349,6 +362,7 @@ Manos jugadas: ${game.rounds.length}
         onShare: (originContext) =>
             _shareResult(asImage: true, originContext: originContext),
         onRematch: () => _openRematchOrder(game, dialogContext),
+        onCorrectLast: () => _correctLastMano(game, dialogContext),
         onNewGame: () => _startNewGame(dialogContext),
       ),
     );
@@ -360,7 +374,7 @@ Manos jugadas: ${game.rounds.length}
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
-          '¿Nueva Partida?',
+          '¿Nueva partida?',
           style: TextStyle(color: colors.onSurface),
         ),
         content: Text(
@@ -381,7 +395,7 @@ Manos jugadas: ${game.rounds.length}
               backgroundColor: colors.primary,
               foregroundColor: colors.onPrimary,
             ),
-            child: const Text('Nueva Partida'),
+            child: const Text('Nueva partida'),
           ),
         ],
       ),
@@ -488,7 +502,7 @@ Manos jugadas: ${game.rounds.length}
                     child: ElevatedButton.icon(
                       onPressed: _confirmNewGame,
                       icon: const Icon(Icons.refresh),
-                      label: const Text('Nueva Partida'),
+                      label: const Text('Nueva partida'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: colors.primary,
                         foregroundColor: colors.onPrimary,
@@ -583,9 +597,55 @@ Manos jugadas: ${game.rounds.length}
               ),
             ),
 
+          // Who sale in the mano about to be played; a finished partida has
+          // no next mano to announce.
+          if (!game.isGameOver) _buildNextSalida(game),
+
           // Full turn order strip
           _buildTurnOrderStrip(game),
         ],
+      ),
+    );
+  }
+
+  /// "Mano 3 · Sale Ana", big enough to read from across the table.
+  Widget _buildNextSalida(Game game) {
+    final colors = Theme.of(context).colorScheme;
+    final teamColor =
+        game.nextTurnTeam == 0 ? colors.primary : colors.tertiary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        key: const Key('next-salida'),
+        container: true,
+        label: 'Mano ${game.nextManoNumber}. Sale ${game.nextPlayerName}.',
+        excludeSemantics: true,
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: 'Mano ${game.nextManoNumber} · Sale ',
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              TextSpan(
+                text: game.nextPlayerName,
+                style: TextStyle(
+                  color: teamColor,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          textAlign: TextAlign.center,
+          // Long names wrap instead of overflowing.
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
     );
   }
@@ -667,11 +727,25 @@ Manos jugadas: ${game.rounds.length}
                     ? game.team2Name
                     : game.team1Name;
 
-                return _buildManoCard(
-                  manoNumber,
-                  round,
-                  losingTeamName,
-                  winningTeamName,
+                final starterName = game.starterNameOf(reverseIndex);
+
+                // Screen readers get one sentence instead of loose numbers
+                // and names.
+                return Semantics(
+                  container: true,
+                  excludeSemantics: true,
+                  label: 'Mano $manoNumber. Salió $starterName. '
+                      'Ganador: $winningTeamName, con ${round.points} '
+                      'puntos. Perdedor: $losingTeamName. Total: '
+                      '${game.team1Name} ${round.team1Total}, '
+                      '${game.team2Name} ${round.team2Total}.',
+                  child: _buildManoCard(
+                    manoNumber,
+                    round,
+                    starterName,
+                    losingTeamName,
+                    winningTeamName,
+                  ),
                 );
               },
             ),
@@ -835,6 +909,7 @@ Manos jugadas: ${game.rounds.length}
   Widget _buildManoCard(
     int manoNumber,
     Round round,
+    String starterName,
     String losingTeamName,
     String winningTeamName,
   ) {
@@ -950,34 +1025,54 @@ Manos jugadas: ${game.rounds.length}
                 ),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '+${round.points}',
-                        style: TextStyle(
-                          color: successColor,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (round.isTranca)
-                        Text(
-                          'TRANCA',
-                          style: TextStyle(
-                            color: successColor,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1,
-                          ),
-                        ),
-                    ],
+                  child: Text(
+                    '+${round.points}',
+                    style: TextStyle(
+                      color: successColor,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          // Who put down the first ficha of this mano.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.play_arrow_rounded,
+                color: colors.onSurfaceVariant,
+                size: 18,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Salió ',
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                      TextSpan(
+                        text: starterName,
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(fontSize: 14),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
@@ -1030,6 +1125,7 @@ class _VictoryDialog extends StatefulWidget {
   final bool celebrate;
   final void Function(BuildContext originContext) onShare;
   final VoidCallback onRematch;
+  final VoidCallback onCorrectLast;
   final VoidCallback onNewGame;
 
   const _VictoryDialog({
@@ -1041,6 +1137,7 @@ class _VictoryDialog extends StatefulWidget {
     required this.celebrate,
     required this.onShare,
     required this.onRematch,
+    required this.onCorrectLast,
     required this.onNewGame,
   });
 
@@ -1169,6 +1266,18 @@ class _VictoryDialogState extends State<_VictoryDialog> {
                     ),
                   ),
                 ),
+                // Discreet way back when the closing mano was anotated
+                // wrong; iPhone has no back button to get out of here.
+                TextButton.icon(
+                  key: const Key('correct-last-mano'),
+                  onPressed: widget.onCorrectLast,
+                  icon: Icon(Icons.undo, color: colors.onSurfaceVariant),
+                  label: Text(
+                    'Corregir la última mano',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1187,7 +1296,7 @@ class _VictoryDialogState extends State<_VictoryDialog> {
                 backgroundColor: colors.primary,
                 foregroundColor: colors.onPrimary,
               ),
-              child: const Text('Nueva Partida'),
+              child: const Text('Nueva partida'),
             ),
           ],
         ),
@@ -1216,22 +1325,19 @@ class _VictoryDialogState extends State<_VictoryDialog> {
   }
 }
 
-/// What the user entered in the "anotar mano" dialog.
-class _ManoEntry {
-  final int points;
-  final bool isTranca;
-
-  const _ManoEntry(this.points, this.isTranca);
-}
-
+/// Asks for the points of the mano just played; pops them as an int.
 class _AddManoDialog extends StatefulWidget {
   final String winningTeamName;
   final String losingTeamName;
+  final int manoNumber;
+  final String starterName;
   final Color successColor;
 
   const _AddManoDialog({
     required this.winningTeamName,
     required this.losingTeamName,
+    required this.manoNumber,
+    required this.starterName,
     required this.successColor,
   });
 
@@ -1241,7 +1347,6 @@ class _AddManoDialog extends StatefulWidget {
 
 class _AddManoDialogState extends State<_AddManoDialog> {
   final _pointsController = TextEditingController();
-  bool _isTranca = false;
   bool _submitted = false;
   String? _error;
 
@@ -1251,20 +1356,30 @@ class _AddManoDialogState extends State<_AddManoDialog> {
     super.dispose();
   }
 
+  /// Explains what is wrong and selects the number, so typing again simply
+  /// replaces it.
+  void _reject(String message) {
+    _pointsController.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _pointsController.text.length,
+    );
+    setState(() => _error = message);
+  }
+
   void _submit() {
     if (_submitted) return;
     final points = int.tryParse(_pointsController.text.trim());
-    if (points == null) {
-      setState(() => _error = 'Ingresa un número válido');
+    if (points == null || points < 0) {
+      _reject('Ingresa un número válido');
       return;
     }
-    if (points < 0 || points > Game.maxManoPoints) {
-      setState(() =>
-          _error = 'Los puntos deben estar entre 0 y ${Game.maxManoPoints}');
+    if (points > Game.maxManoPoints) {
+      _reject('Una mano no puede pasar de '
+          '${Game.maxManoPoints} puntos. Revisa la cuenta.');
       return;
     }
     _submitted = true;
-    Navigator.pop(context, _ManoEntry(points, _isTranca));
+    Navigator.pop(context, points);
   }
 
   @override
@@ -1277,6 +1392,17 @@ class _AddManoDialogState extends State<_AddManoDialog> {
       scrollable: true,
       title: Column(
         children: [
+          Text(
+            'Mano ${widget.manoNumber} · salió ${widget.starterName}',
+            key: const Key('mano-context'),
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1306,9 +1432,7 @@ class _AddManoDialogState extends State<_AddManoDialog> {
           ),
           const SizedBox(height: 6),
           Text(
-            _isTranca
-                ? '(puntos que se anotan por la tranca)'
-                : '(puntos que tenía ${widget.losingTeamName})',
+            '(puntos que tenía ${widget.losingTeamName})',
             style: TextStyle(
               color: colors.onSurfaceVariant,
               fontSize: 12,
@@ -1335,6 +1459,9 @@ class _AddManoDialogState extends State<_AddManoDialog> {
               onChanged: (_) {
                 if (_error != null) setState(() => _error = null);
               },
+              // Replaces the default, which drops the focus: after a rejected
+              // number the keyboard has to stay to type the right one.
+              onEditingComplete: () {},
               onSubmitted: (_) => _submit(),
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -1345,6 +1472,8 @@ class _AddManoDialogState extends State<_AddManoDialog> {
               decoration: InputDecoration(
                 hintText: '0',
                 errorText: _error,
+                // The over-the-limit message needs room on narrow phones.
+                errorMaxLines: 4,
                 hintStyle: TextStyle(
                   color: colors.onSurface.withValues(alpha: 0.2),
                   fontSize: 64,
@@ -1361,23 +1490,6 @@ class _AddManoDialogState extends State<_AddManoDialog> {
                     width: 3,
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SwitchListTile(
-              key: const Key('tranca-switch'),
-              contentPadding: EdgeInsets.zero,
-              value: _isTranca,
-              onChanged: (value) => setState(() => _isTranca = value),
-              title: const Text('Fue tranca'),
-              subtitle: const Text('Nadie dominó: se trancó el juego'),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Rango válido: 0 - ${Game.maxManoPoints} puntos',
-              style: TextStyle(
-                color: colors.onSurfaceVariant,
-                fontSize: 12,
               ),
             ),
           ],

@@ -37,6 +37,15 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
   int? selectedPlayerId;
   bool _isStarting = false;
 
+  /// In a revancha everybody stays in their chair and only the salida is
+  /// picked: [playingOrder] keeps the seats as drawn and [_starterId] says
+  /// who sale, so the saved order is the table turned to start there.
+  int? _starterId;
+
+  /// Whether taps move players between seats. Always on for a first
+  /// partida; in a revancha only after "Cambiar puestos".
+  late bool _editingSeats;
+
   List<Map<String, Object>> get allPlayers => [
         {
           'name': widget.team1Player1,
@@ -75,9 +84,35 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
     playingOrder = isValid
         ? initial.map<int?>((id) => id).toList()
         : <int?>[null, null, null, null];
+    // By default the same player as last partida sale again.
+    _starterId = widget.isRematch ? playingOrder.first : null;
+    _editingSeats = !widget.isRematch || !isOrderComplete;
   }
 
   bool get isOrderComplete => playingOrder.every((slot) => slot != null);
+
+  /// Seat of the player who sale; seat 0 unless a revancha picked another.
+  int get _starterSeat {
+    final starter = _starterId;
+    if (starter == null) return 0;
+    final seat = playingOrder.indexOf(starter);
+    return seat < 0 ? 0 : seat;
+  }
+
+  /// "1º · SALE", "2º"… counted round the table from whoever sale.
+  String _seatLabel(int seat) {
+    final rank = (seat - _starterSeat) % 4;
+    return rank == 0 ? '1º · SALE' : '${rank + 1}º';
+  }
+
+  /// The order to save: the seats as drawn, turned to start at the salida.
+  List<int> get _orderFromStarter => [
+        for (int i = 0; i < 4; i++) playingOrder[(_starterSeat + i) % 4]!,
+      ];
+
+  void _pickStarter(int playerId) {
+    setState(() => _starterId = playerId);
+  }
 
   int _teamOf(int playerId) => playerId < 2 ? 0 : 1;
 
@@ -104,9 +139,22 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
   }
 
   void _selectPlayer(int playerId) {
+    if (!_editingSeats) {
+      _pickStarter(playerId);
+      return;
+    }
     setState(() {
       selectedPlayerId = selectedPlayerId == playerId ? null : playerId;
     });
+  }
+
+  void _tapSeat(int position) {
+    if (!_editingSeats) {
+      final occupant = playingOrder[position];
+      if (occupant != null) _pickStarter(occupant);
+      return;
+    }
+    _assignToPosition(position);
   }
 
   void _assignToPosition(int position) {
@@ -145,11 +193,27 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
     nextOrder[oppositePosition] = teammateId;
 
     if (displaced.isNotEmpty) {
-      final displacedPlayer = displaced.first;
-      final remainingPosition = nextOrder.indexOf(null);
-      nextOrder[remainingPosition] = displacedPlayer;
-      nextOrder[_oppositeOf(remainingPosition)] =
-          _teammateOf(displacedPlayer);
+      // Whoever sat right after the moved player (or after the partner)
+      // keeps sitting right after them, so moving a pareja turns the table
+      // instead of mirroring it and the play still goes the same way.
+      final oldSeat = playingOrder.indexOf(playerId);
+      final teammateSeat = playingOrder.indexOf(teammateId);
+      final anchorSeat = oldSeat >= 0 ? oldSeat : teammateSeat;
+      final follower =
+          anchorSeat >= 0 ? playingOrder[(anchorSeat + 1) % 4] : null;
+
+      if (follower != null && _teamOf(follower) != _teamOf(playerId)) {
+        final seat =
+            ((oldSeat >= 0 ? position : oppositePosition) + 1) % 4;
+        nextOrder[seat] = follower;
+        nextOrder[_oppositeOf(seat)] = _teammateOf(follower);
+      } else {
+        final displacedPlayer = displaced.first;
+        final remainingPosition = nextOrder.indexOf(null);
+        nextOrder[remainingPosition] = displacedPlayer;
+        nextOrder[_oppositeOf(remainingPosition)] =
+            _teammateOf(displacedPlayer);
+      }
     }
 
     setState(() {
@@ -187,7 +251,7 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
 
     setState(() => _isStarting = true);
     final provider = context.read<GameProvider>();
-    final order = playingOrder.cast<int>();
+    final order = _orderFromStarter;
 
     if (widget.isRematch) {
       await provider.startRevancha(playingOrder: order);
@@ -229,10 +293,25 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!_editingSeats) ...[
+                Text(
+                  '¿Quién sale?',
+                  key: const Key('who-sale'),
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+              ],
               Text(
-                widget.isRematch
-                    ? 'Los equipos se mantienen. Cambia quién sale y confirma cómo están sentados.'
-                    : 'Ubica a cada jugador tal como está sentado en la mesa.',
+                !widget.isRematch
+                    ? 'Ubica a cada jugador tal como está sentado en la mesa.'
+                    : _editingSeats
+                        ? 'Mueve a quien se cambió de silla.'
+                        : 'Toca al jugador que sale. Todos siguen en su silla.',
                 style: TextStyle(
                   color: colors.onSurfaceVariant,
                   fontSize: 15,
@@ -244,11 +323,13 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
               _buildPlayersSelector(),
               const SizedBox(height: 22),
               Text(
-                selectedPlayerId == null
-                    ? 'Selecciona un jugador y luego toca su puesto'
-                    : 'Ahora toca el puesto de ${allPlayers[selectedPlayerId!]['name']}',
+                !_editingSeats
+                    ? 'Sale ${allPlayers[playingOrder[_starterSeat]!]['name']}'
+                    : selectedPlayerId == null
+                        ? 'Selecciona un jugador y luego toca su puesto'
+                        : 'Ahora toca el puesto de ${allPlayers[selectedPlayerId!]['name']}',
                 style: TextStyle(
-                  color: selectedPlayerId == null
+                  color: selectedPlayerId == null && _editingSeats
                       ? colors.onSurfaceVariant
                       : colors.primary,
                   fontWeight: FontWeight.w600,
@@ -258,30 +339,10 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
               const SizedBox(height: 12),
               _buildTable(),
               const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.people_alt_outlined,
-                        color: colors.onPrimaryContainer),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'El compañero se coloca automáticamente al frente: 1.º con 3.º y 2.º con 4.º.',
-                        style: TextStyle(
-                          color: colors.onPrimaryContainer,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 22),
+              if (_editingSeats) ...[
+                _buildPartnerHint(),
+                const SizedBox(height: 22),
+              ],
               FilledButton.icon(
                 key: const Key('start-game'),
                 onPressed: isOrderComplete && !_isStarting ? _startGame : null,
@@ -307,9 +368,59 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
                   ),
                 ),
               ),
+              // Revancha: seats only change for whoever really swapped
+              // chairs; afterwards it is back to picking who sale.
+              if (widget.isRematch) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: Key(_editingSeats ? 'seats-done' : 'change-seats'),
+                  onPressed: _editingSeats && !isOrderComplete
+                      ? null
+                      : () => setState(() {
+                            _editingSeats = !_editingSeats;
+                            selectedPlayerId = null;
+                          }),
+                  icon: Icon(
+                    _editingSeats ? Icons.check : Icons.swap_horiz,
+                  ),
+                  label: Text(
+                    _editingSeats ? 'Listo, elegir quién sale' : 'Cambiar puestos',
+                    textAlign: TextAlign.center,
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPartnerHint() {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.people_alt_outlined, color: colors.onPrimaryContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'El compañero se coloca automáticamente al frente: 1.º con 3.º y 2.º con 4.º.',
+              style: TextStyle(
+                color: colors.onPrimaryContainer,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -370,7 +481,10 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
 
   Widget _buildPlayerChip(int playerId, Color teamColor) {
     final colors = Theme.of(context).colorScheme;
-    final isSelected = selectedPlayerId == playerId;
+    // While picking the salida the highlighted player is the one who sale.
+    final isSelected = _editingSeats
+        ? selectedPlayerId == playerId
+        : playingOrder[_starterSeat] == playerId;
     final seat = playingOrder.indexOf(playerId);
     final isAssigned = seat >= 0;
 
@@ -415,7 +529,7 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
               ),
               if (isAssigned)
                 Text(
-                  '${seat + 1}º',
+                  '${(seat - _starterSeat) % 4 + 1}º',
                   style: TextStyle(
                     color: teamColor,
                     fontSize: 11,
@@ -534,7 +648,7 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         key: Key('seat-$position'),
-        onTap: () => _assignToPosition(position),
+        onTap: () => _tapSeat(position),
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: width,
@@ -546,7 +660,12 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
               color: playerId == null && selectedPlayerId != null
                   ? colors.primary
                   : teamColor,
-              width: playerId == null ? 1.5 : 2,
+              // The seat of whoever sale stands out while picking it.
+              width: playerId == null
+                  ? 1.5
+                  : !_editingSeats && position == _starterSeat
+                      ? 4
+                      : 2,
             ),
           ),
           // Seats have a fixed size: large accessibility text scales down
@@ -559,7 +678,7 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
                     children: [
                       Icon(Icons.add, color: colors.onSurfaceVariant, size: 20),
                       Text(
-                        '${position + 1}º${position == 0 ? ' · SALE' : ''}',
+                        _seatLabel(position),
                         style: TextStyle(
                           color: colors.onSurfaceVariant,
                           fontSize: 10,
@@ -581,7 +700,7 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                '${position + 1}º${position == 0 ? ' · SALE' : ''}',
+                                _seatLabel(position),
                                 style: TextStyle(
                                   color: teamColor,
                                   fontSize: 9,
@@ -605,6 +724,8 @@ class _TurnOrderScreenState extends State<TurnOrderScreen> {
                         ),
                       ),
                     ),
+                    // Seats are only cleared while moving players.
+                    if (_editingSeats)
                     Positioned(
                       top: -4,
                       right: -4,

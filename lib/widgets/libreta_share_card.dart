@@ -92,7 +92,7 @@ class LibretaShareCard extends StatelessWidget {
           Text(
             winnerIndex == null
                 ? 'Partida en curso'
-                : '¡Ganó ${game.winner}!',
+                : 'Ganador: ${game.winner}',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: winnerIndex == null ? colors.onSurfaceVariant : colors.primary,
@@ -143,31 +143,35 @@ class LibretaShareCard extends StatelessWidget {
                       style: TextStyle(color: colors.onSurfaceVariant),
                     ),
                   ),
+                  // Winner of the mano, and under it who salió.
                   Expanded(
-                    child: Text(
-                      game.rounds[i].losingTeamIndex == 0
-                          ? game.team2Name
-                          : game.team1Name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          game.rounds[i].losingTeamIndex == 0
+                              ? game.team2Name
+                              : game.team1Name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          'Salió ${game.starterNameOf(i)}',
+                          // Wraps rather than cutting a long name.
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (game.rounds[i].isTranca)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Text(
-                        'TRANCA',
-                        style: TextStyle(
-                          color: colors.tertiary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
                   SizedBox(
                     width: 44,
                     child: Text(

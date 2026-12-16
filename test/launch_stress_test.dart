@@ -37,22 +37,24 @@ const _sizes = <String, Size>{
 
 const _scales = [1.0, 1.5, 2.0];
 
+/// [legacy] adds the `isTranca` flag that 3.0.x saves carry.
 Map<String, Object> _round(
   int losing,
   int points,
   int t1,
   int t2, {
-  bool tranca = false,
+  bool legacy = false,
 }) => {
   'losingTeamIndex': losing,
   'points': points,
   'timestamp': '2026-11-15T10:00:00.000',
-  'isTranca': tranca,
+  if (legacy) 'isTranca': true,
   'team1Total': t1,
   'team2Total': t2,
 };
 
-/// 0 points, a tranca and the 168 maximum; [finished] adds the winning mano.
+/// 0 points and a mano saved by 3.0.x; [finished] adds the winning mano, a
+/// 168 that 3.0.x accepted and must still open.
 /// [plainNames] avoids emoji, which the contrast check cannot measure (the
 /// test environment has no emoji font).
 Map<String, Object> _saved({required bool finished, bool plainNames = false}) {
@@ -61,7 +63,7 @@ Map<String, Object> _saved({required bool finished, bool plainNames = false}) {
       : [_team1, _team2, ..._players];
   final rounds = [
     _round(1, 0, 0, 0),
-    _round(0, 45, 0, 45, tranca: true),
+    _round(0, 45, 0, 45, legacy: true),
     _round(1, 37, 37, 45),
     if (finished) _round(1, 168, 205, 45),
   ];
@@ -90,13 +92,14 @@ Game _finishedGame() => Game(
   team2Player1: _players[2],
   team2Player2: _players[3],
   playingOrder: const [0, 2, 1, 3],
+  // 12 manos: the salida went round three times and is back at the start.
+  currentTurnIndex: 0,
   rounds: [
     for (var i = 0; i < 12; i++)
       Round(
         losingTeamIndex: i.isEven ? 1 : 0,
-        points: i == 11 ? 168 : i,
+        points: i == 11 ? Game.maxManoPoints : i,
         timestamp: DateTime(2026, 11, 15),
-        isTranca: i % 3 == 0,
         team1Total: 0,
         team2Total: 0,
       ),
@@ -248,31 +251,113 @@ void main() {
         });
       });
 
-      testWidgets('partida con 0, tranca y 168 · $tag', (tester) async {
+      testWidgets('revancha: quién sale y cambiar puestos · $tag', (
+        tester,
+      ) async {
+        await _check(tester, tag, entry.value, scale, brightness, () async {
+          await tester.pumpWidget(
+            MultiProvider(
+              providers: [
+                ChangeNotifierProvider(create: (_) => GameProvider()),
+                ChangeNotifierProvider(create: (_) => ThemeProvider()),
+              ],
+              child: MaterialApp(
+                theme: buildAppTheme(brightness),
+                home: TurnOrderScreen(
+                  team1Name: _team1,
+                  team2Name: _team2,
+                  team1Player1: _players[0],
+                  team1Player2: _players[1],
+                  team2Player1: _players[2],
+                  team2Player2: _players[3],
+                  initialPlayingOrder: const [0, 2, 1, 3],
+                  isRematch: true,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('¿Quién sale?'), findsOneWidget, reason: tag);
+
+          // One tap picks the 25-character name as salida.
+          await tester.ensureVisible(find.byKey(const Key('player-3')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('player-3')));
+          await tester.pumpAndSettle();
+          expect(find.text('Sale ${_players[3]}'), findsOneWidget, reason: tag);
+
+          await tester.ensureVisible(find.byKey(const Key('change-seats')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('change-seats')));
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.byKey(const Key('player-2')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('player-2')));
+          await tester.ensureVisible(find.byKey(const Key('seat-0')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('seat-0')));
+          await tester.ensureVisible(find.byKey(const Key('seats-done')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('seats-done')));
+          await tester.pumpAndSettle();
+          expect(find.text('¿Quién sale?'), findsOneWidget, reason: tag);
+        });
+      });
+
+      testWidgets('partida con 0, salidas y 112 · $tag', (tester) async {
         SharedPreferences.setMockInitialValues(_saved(finished: false));
         await _check(tester, tag, entry.value, scale, brightness, () async {
           await tester.pumpWidget(const DominoVenezolanoApp());
           await tester.pumpAndSettle();
 
-          // Anotar mano: the dialog with the longest names.
+          // The 25-character name sale next; every visible mano says who
+          // salió.
+          expect(
+            find.text(
+              'Mano 4 · Sale ${_players[3]}',
+              findRichText: true,
+            ),
+            findsOneWidget,
+            reason: tag,
+          );
+          expect(
+            find.textContaining('Salió ', findRichText: true),
+            findsWidgets,
+            reason: tag,
+          );
+
+          // Anotar mano: the dialog with the longest names, first with a
+          // number over the limit so its message has to fit too.
           await tester.ensureVisible(find.byKey(const Key('team-panel-1')));
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const Key('team-panel-1')));
           await tester.pumpAndSettle();
+          expect(
+            find.text('Mano 4 · salió ${_players[3]}'),
+            findsOneWidget,
+            reason: tag,
+          );
           await tester.enterText(find.byKey(const Key('points-field')), '168');
-          // On a landscape phone with large text the dialog scrolls and the
-          // switch is taller than what is left above the buttons; the tranca
-          // is already covered by the portrait cases.
-          if (entry.value.height > entry.value.width) {
-            await tester.ensureVisible(find.byKey(const Key('tranca-switch')));
-            await tester.pumpAndSettle();
-            await tester.tap(find.byKey(const Key('tranca-switch')));
-            await tester.pumpAndSettle();
-          }
+          await tester.ensureVisible(find.byKey(const Key('submit-mano')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('submit-mano')));
+          await tester.pumpAndSettle();
+          expect(
+            find.textContaining('no puede pasar de 112'),
+            findsOneWidget,
+            reason: tag,
+          );
+          await tester.enterText(find.byKey(const Key('points-field')), '112');
           await tester.ensureVisible(find.byKey(const Key('submit-mano')));
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const Key('submit-mano')));
           await _settle(tester);
+          expect(find.byKey(const Key('points-field')), findsNothing);
+          expect(
+            find.text('Salió ${_players[3]}', findRichText: true),
+            findsOneWidget,
+            reason: tag,
+          );
         });
       });
 
@@ -286,6 +371,29 @@ void main() {
           await tester.ensureVisible(rematch.first);
           await tester.tap(rematch.first);
           await _settle(tester);
+        });
+      });
+
+      testWidgets('corregir la mano que cerró la partida · $tag', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues(_saved(finished: true));
+        await _check(tester, tag, entry.value, scale, brightness, () async {
+          await tester.pumpWidget(const DominoVenezolanoApp());
+          await _settle(tester);
+          final correct = find.byKey(const Key('correct-last-mano'));
+          await tester.ensureVisible(correct);
+          await tester.pump();
+          await tester.tap(correct);
+          await _settle(tester);
+          await tester.tap(find.byKey(const Key('confirm-undo')));
+          await _settle(tester);
+          expect(correct, findsNothing, reason: tag);
+          expect(
+            find.text('Mano 4 · Sale ${_players[3]}', findRichText: true),
+            findsOneWidget,
+            reason: tag,
+          );
         });
       });
 
@@ -375,6 +483,16 @@ void main() {
         'equipo 2': (s.tertiary, s.surfaceContainerLow),
         'ganador de la mano': (success, s.surfaceContainerHigh),
         'perdedor de la mano': (danger, s.surfaceContainerHigh),
+        '«Salió» en la mano': (s.onSurfaceVariant, s.surfaceContainerHigh),
+        'quién salió en la mano': (s.onSurface, s.surfaceContainerHigh),
+        '«Mano N · Sale» en la cabecera': (s.onSurfaceVariant, s.surface),
+        'quién sale, equipo 1': (s.primary, s.surface),
+        'quién sale, equipo 2': (s.tertiary, s.surface),
+        'contexto del diálogo de anotar': (
+          s.onSurfaceVariant,
+          s.surfaceContainerHigh,
+        ),
+        '«Salió» en la imagen para compartir': (s.onSurfaceVariant, s.surface),
         'frase sobre ámbar': (const Color(0xFF201B13), Colors.amber.shade800),
         'frase sobre naranja': (Colors.white, Colors.deepOrange.shade900),
         'error del orden de juego': (Colors.white, Colors.red.shade800),
