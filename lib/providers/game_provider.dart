@@ -25,7 +25,6 @@ class GameProvider extends ChangeNotifier {
   String getRandomPhrase() => VenezuelanPhrases.getRandomSplash();
   String getRandomVictory() => VenezuelanPhrases.getVictoryPhrase();
   String getManoPhrase(int points) => VenezuelanPhrases.getManoPhrase(points);
-  String getTrancaPhrase() => VenezuelanPhrases.getTrancaPhrase();
   String getCloseToWinPhrase() => VenezuelanPhrases.getCloseToWinPhrase();
   String getLosingBigPhrase() => VenezuelanPhrases.getLosingBigPhrase();
 
@@ -88,7 +87,7 @@ class GameProvider extends ChangeNotifier {
   /// Records a mano. Returns false when it was rejected (no game, partida
   /// already over or invalid input) so the UI never celebrates a mano that
   /// was not saved.
-  bool addMano(int losingTeamIndex, int points, {bool isTranca = false}) {
+  bool addMano(int losingTeamIndex, int points) {
     if (_currentGame == null ||
         _currentGame!.isGameOver ||
         losingTeamIndex < 0 ||
@@ -116,7 +115,6 @@ class GameProvider extends ChangeNotifier {
       losingTeamIndex: losingTeamIndex,
       points: points,
       timestamp: DateTime.now(),
-      isTranca: isTranca,
       team1Total: newTeam1Score,
       team2Total: newTeam2Score,
     );

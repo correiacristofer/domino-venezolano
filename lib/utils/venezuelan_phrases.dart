@@ -22,7 +22,7 @@ class VenezuelanPhrases {
     '¡Guárdame esa ficha, vale!',
     '¡Qué molleja de jugada!',
     '¡Tá barato, dame dos!',
-    '¡Ajá, y ahora qué hacemos?',
+    '¡Ajá! ¿Y ahora qué hacemos?',
     '¡Naguará, qué mesa!',
     '¡Échale pichón a esa partida!',
     '¡A cuadrar la mesa, chamo!',
@@ -62,11 +62,11 @@ class VenezuelanPhrases {
     '¡Naguará, qué pegada!',
   ];
 
-  /// 61+ points: huge tranca
+  /// 61+ points: huge win
   static const List<String> manoHugePhrases = [
-    '¡Vergación, los enterraron!',
-    '¡Naguará, qué castigo!',
-    '¡Eso fue una tranca con todo!',
+    '¡Naguará, los enterraron!',
+    '¡Qué castigo, mi pana!',
+    '¡Les pasaron la aplanadora, chamo!',
     '¡Los hicieron polvo, chamo!',
   ];
 
@@ -107,26 +107,15 @@ class VenezuelanPhrases {
   // Victory messages (shown in winner dialog).
   // ---------------------------------------------------------------------------
   static const List<String> victoryPhrases = [
-    '¡DOMINÓ! ¡GANARON ESTOS CACHACOS!',
+    '¡DOMINÓ! ¡GANARON ESTOS CHAMOS!',
     '¡Eso es juego, mano!',
     '¡Que viva Venezuela, carajo!',
     '¡Naguará, qué partidón!',
     '¡Se la comieron, mi pana!',
-    '¡Dominaron la mesa, chamos!',
+    '¡Se adueñaron de la mesa!',
     '¡Eso es talento criollo, vale!',
     '¡A celebrar con cervecita fría!',
   ];
 
   static String getVictoryPhrase() => _pick(victoryPhrases);
-
-  // ---------------------------------------------------------------------------
-  // Tranca-specific phrases (when a hand ends without anyone dominating).
-  // ---------------------------------------------------------------------------
-  static const List<String> trancaPhrases = [
-    '¡Se trancó esto, vale!',
-    '¡Quedó cerrada la mano!',
-    '¡Tranca limpia, chamo!',
-  ];
-
-  static String getTrancaPhrase() => _pick(trancaPhrases);
 }

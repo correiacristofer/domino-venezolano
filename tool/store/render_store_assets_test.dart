@@ -42,13 +42,11 @@ const _yellow = Color(0xFFFFCC00);
 
 // ---------------------------------------------------------------- sample data
 
-Map<String, Object> _round(int losing, int points, int t1, int t2,
-        {bool tranca = false}) =>
+Map<String, Object> _round(int losing, int points, int t1, int t2) =>
     {
       'losingTeamIndex': losing,
       'points': points,
       'timestamp': '2026-11-07T21:00:00.000',
-      'isTranca': tranca,
       'team1Total': t1,
       'team2Total': t2,
     };
@@ -56,7 +54,7 @@ Map<String, Object> _round(int losing, int points, int t1, int t2,
 final _midGame = [
   _round(1, 18, 18, 0),
   _round(0, 25, 18, 25),
-  _round(1, 31, 49, 25, tranca: true),
+  _round(1, 31, 49, 25),
   _round(0, 22, 49, 47),
   _round(1, 29, 78, 47),
   _round(0, 17, 78, 64),
@@ -92,6 +90,8 @@ Game _gameFrom(List<Map<String, Object>> rounds) => Game(
       team2Player2: 'Mari',
       rounds: rounds.map(Round.fromJson).toList(),
       playingOrder: const [0, 2, 1, 3],
+      // The salida moved one seat per mano, as in a real partida.
+      currentTurnIndex: rounds.length % 4,
     );
 
 // ---------------------------------------------------------------- frame
@@ -242,21 +242,23 @@ Widget _shareCard() => MaterialApp(
     );
 
 final _shots = [
-  _Shot('01_libreta', 'Anota cada mano\nen segundos', _prefs(_midGame),
-      () => const DominoVenezolanoApp()),
+  // The anotar dialog open over the partida, points already typed.
   _Shot(
-    '02_tranca',
-    '¿Se trancó?\nMárcalo y sigue',
-    _prefs(_midGame, theme: 'dark'),
+    '01_libreta',
+    'Anota cada mano\nen segundos',
+    _prefs(_midGame),
     () => const DominoVenezolanoApp(),
     (tester) async {
-      await tester.tap(find.byKey(const Key('team-panel-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('team-panel-0')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('points-field')), '23');
-      await tester.tap(find.byKey(const Key('tranca-switch')));
       await tester.pumpAndSettle();
     },
   ),
+  // Who sale now on top, who salió on every mano below.
+  _Shot('02_salida', 'Siempre sabes\nquién sale',
+      _prefs(_midGame, theme: 'dark'), () => const DominoVenezolanoApp()),
   _Shot('03_mesa', 'Sienta a cada uno\ncomo en la mesa', const {},
       _turnOrderScreen),
   _Shot(

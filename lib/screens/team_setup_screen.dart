@@ -64,6 +64,40 @@ class _TeamSetupScreenState extends State<TeamSetupScreen> {
     super.dispose();
   }
 
+  /// Players in the order their fields appear, so a repeated name is flagged
+  /// on the second one.
+  List<TextEditingController> get _playerControllers => [
+        _team1Player1Controller,
+        _team1Player2Controller,
+        _team2Player1Controller,
+        _team2Player2Controller,
+      ];
+
+  /// A name as people read it: case, accents and extra spaces do not count,
+  /// so "José" and " jose " are the same person at the table.
+  static String _sameNameKey(String name) {
+    const accents = {
+      'á': 'a', 'à': 'a', 'ä': 'a', 'â': 'a',
+      'é': 'e', 'è': 'e', 'ë': 'e', 'ê': 'e',
+      'í': 'i', 'ì': 'i', 'ï': 'i', 'î': 'i',
+      'ó': 'o', 'ò': 'o', 'ö': 'o', 'ô': 'o',
+      'ú': 'u', 'ù': 'u', 'ü': 'u', 'û': 'u',
+    };
+    final lower = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    return lower.split('').map((c) => accents[c] ?? c).join();
+  }
+
+  /// Two players with the same name would make "Sale José" useless.
+  String? _validatePlayer(String? value, int index) {
+    final name = value?.trim() ?? '';
+    if (name.isEmpty) return 'Nombre requerido';
+    final key = _sameNameKey(name);
+    final repeated = _playerControllers
+        .take(index)
+        .any((controller) => _sameNameKey(controller.text) == key);
+    return repeated ? '$name ya está en la mesa. Ponle un apodo.' : null;
+  }
+
   void _continueToTurnOrder() {
     if (_formKey.currentState!.validate()) {
       Navigator.push(
@@ -163,14 +197,14 @@ class _TeamSetupScreenState extends State<TeamSetupScreen> {
                 
                 const SizedBox(height: 12),
                 Row(
+                  // Top-aligned: a warning under one field must not move the other.
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: _buildTextField(
                         controller: _team1Player1Controller,
                         hint: 'Jugador 1',
-                        validator: (value) => value == null || value.trim().isEmpty 
-                            ? 'Nombre requerido' 
-                            : null,
+                        validator: (value) => _validatePlayer(value, 0),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -178,9 +212,7 @@ class _TeamSetupScreenState extends State<TeamSetupScreen> {
                       child: _buildTextField(
                         controller: _team1Player2Controller,
                         hint: 'Jugador 2',
-                        validator: (value) => value == null || value.trim().isEmpty 
-                            ? 'Nombre requerido' 
-                            : null,
+                        validator: (value) => _validatePlayer(value, 1),
                       ),
                     ),
                   ],
@@ -202,21 +234,27 @@ class _TeamSetupScreenState extends State<TeamSetupScreen> {
                 _buildTextField(
                   controller: _team2Controller,
                   hint: 'Nombre del equipo 2',
-                  validator: (value) => value == null || value.trim().isEmpty 
-                      ? 'Ingresa el nombre del equipo 2' 
-                      : null,
+                  validator: (value) {
+                    final name = value?.trim() ?? '';
+                    if (name.isEmpty) return 'Ingresa el nombre del equipo 2';
+                    // Two equal teams would make the scoreboard unreadable.
+                    return _sameNameKey(name) ==
+                            _sameNameKey(_team1Controller.text)
+                        ? 'Los dos equipos se llaman igual. Cambia uno.'
+                        : null;
+                  },
                 ),
                 
                 const SizedBox(height: 12),
                 Row(
+                  // Top-aligned: a warning under one field must not move the other.
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: _buildTextField(
                         controller: _team2Player1Controller,
                         hint: 'Jugador 1',
-                        validator: (value) => value == null || value.trim().isEmpty 
-                            ? 'Nombre requerido' 
-                            : null,
+                        validator: (value) => _validatePlayer(value, 2),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -224,9 +262,7 @@ class _TeamSetupScreenState extends State<TeamSetupScreen> {
                       child: _buildTextField(
                         controller: _team2Player2Controller,
                         hint: 'Jugador 2',
-                        validator: (value) => value == null || value.trim().isEmpty 
-                            ? 'Nombre requerido' 
-                            : null,
+                        validator: (value) => _validatePlayer(value, 3),
                       ),
                     ),
                   ],
@@ -317,6 +353,8 @@ class _TeamSetupScreenState extends State<TeamSetupScreen> {
         hintText: hint,
         hintStyle: TextStyle(color: colors.onSurfaceVariant, fontSize: 16),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        // The repeated-name message needs room in the half-width fields.
+        errorMaxLines: 4,
       ),
       validator: validator,
     );
