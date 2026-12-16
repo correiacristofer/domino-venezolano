@@ -25,7 +25,7 @@ Una app minimalista para llevar la cuenta del **dominó criollo** (estilo venezo
 ## ✨ Características
 
 - 🎯 **Marcador automático** — anota la mano y la app calcula puntos del perdedor
-- 🔒 **Trancas** — marca la mano como tranca y queda señalada en la libreta
+- 👉 **Quién sale** — la partida anuncia qué mano toca y quién sale, y cada mano de la libreta dice quién salió
 - 🔄 **Mesa visual inteligente** — ubica a cada jugador y la app sienta automáticamente a su compañero al frente
 - 📋 **La Libreta** — historial completo de manos con totales acumulados
 - 🏆 **Marcador de revanchas** — ¿2-1? ¿3-2? La app te recuerda quién manda
@@ -39,11 +39,9 @@ Una app minimalista para llevar la cuenta del **dominó criollo** (estilo venezo
 
 ## 📸 Capturas
 
-> *Próximamente: screenshots reales del gameplay*
-
-| Setup de equipos | Orden de juego | Partida en curso | Victoria |
-|:---:|:---:|:---:|:---:|
-| 📋 | 🔢 | 🎲 | 🏆 |
+| Anotar una mano | Quién sale | Victoria |
+|:---:|:---:|:---:|
+| ![Anotar los puntos de una mano](docs/img/01_libreta.webp) | ![Quién sale ahora y quién salió en cada mano](docs/img/02_salida.webp) | ![Pantalla de victoria con el marcador de revanchas](docs/img/04_victoria.webp) |
 
 ## 🚀 Instalación
 
@@ -101,17 +99,17 @@ lib/
 ## 📐 Reglas implementadas
 
 1. Ganan el primer equipo en llegar a **100 puntos**
-2. **Solo se cuentan las fichas del equipo perdedor**. La app acepta de 0 a 168 puntos por mano (todas las fichas de un dominó doble seis suman 168)
-3. Las **trancas** se anotan activando «Fue tranca» al registrar la mano
+2. **Solo se cuentan las fichas del equipo perdedor**. La app acepta de 0 a 112 puntos por mano: es lo máximo que puede quedarle a la pareja perdedora con un doble seis (107 si se tranca), según una búsqueda exhaustiva sobre todos los repartos y jugadas legales que puedes repetir con `node tool/reglas/max_mano.mjs` (unos 6 s el caso de dominar y unos 4 min el de tranca)
+3. La **salida** rota un puesto por mano siguiendo el orden de la mesa; una tranca se anota como cualquier mano, a favor de la pareja que la gana
 4. El orden de juego no permite **dos jugadores del mismo equipo consecutivos**
-5. Al ganar puedes pedir **revancha**, reconfigurar quién sale y conservar el marcador de partidas; una **nueva partida** resetea todo
+5. Al ganar puedes pedir **revancha**, elegir con un toque quién sale (todos siguen en su silla; «Cambiar puestos» si alguien se movió) y conservar el marcador de partidas; una **nueva partida** resetea todo
 
 ## 🛣️ Roadmap
 
 - [ ] Estadísticas históricas globales por jugador
 - [ ] Modo "campeonato" multi-partida con copa final
 - [ ] Sonidos custom (ficha cayendo, fanfarria al ganar)
-- [ ] Versión iOS
+- [ ] App nativa para iPhone en el App Store (hoy se usa la versión web, que se añade a la pantalla de inicio)
 - [ ] Modo offline-first 100% (ya casi)
 - [ ] i18n (inglés y otros dialectos hispanos del dominó)
 

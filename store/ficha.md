@@ -1,4 +1,4 @@
-# Ficha de tienda · Domino Venezolano 1.0.0
+# Ficha de tienda · Domino Venezolano
 
 Textos listos para copiar en Play Console y App Store Connect. Idioma
 principal: español (Latinoamérica en Play, `es-419`; España y México en App
@@ -32,7 +32,7 @@ Dominó Venezolano: La Libreta
 
 ### Descripción breve (máx. 80)
 <!-- field:play_short max:80 -->
-La libreta del dominó criollo: anota manos, trancas y revanchas sin papel.
+La libreta del dominó criollo: anota manos, quién sale y revanchas sin papel.
 <!-- /field -->
 
 ### Descripción completa (máx. 4000)
@@ -47,7 +47,7 @@ CÓMO FUNCIONA
 
 LO QUE TRAE
 • La libreta completa, con cada mano y los totales acumulados.
-• Trancas: marca la mano como tranca y queda señalada.
+• Quién sale: la partida anuncia qué mano toca y quién sale, y cada mano dice quién salió.
 • Marcador de revanchas: 1-0, 2-1… la app recuerda quién manda.
 • Borrar la última mano, con confirmación para no perder nada por error.
 • Compartir la libreta como imagen con tu grupo.
@@ -63,7 +63,7 @@ Hecha para el dominó venezolano y útil en cualquier mesa de parejas a 100 punt
 
 ### Novedades de la versión
 <!-- field:release_notes max:500 -->
-Primera versión: libreta de manos, trancas, marcador de revanchas, compartir resultado y tema claro u oscuro.
+Ahora cada mano dice quién salió y la partida anuncia quién sale en la siguiente. En la revancha eliges quién sale con un toque, sin mover a nadie de su silla. Si la mano que cerró la partida se anotó mal, puedes corregirla desde el resultado.
 <!-- /field -->
 
 ### Recursos gráficos
@@ -96,12 +96,12 @@ Anotador de dominó criollo
 
 ### Texto promocional (máx. 170)
 <!-- field:ios_promo max:170 -->
-La libreta del dominó criollo en tu bolsillo. Anota manos y trancas, lleva el marcador de revanchas y comparte el resultado con tu grupo.
+La libreta del dominó criollo en tu bolsillo. Anota cada mano, mira quién sale, lleva el marcador de revanchas y comparte el resultado con tu grupo.
 <!-- /field -->
 
 ### Palabras clave (máx. 100, separadas por comas, sin repetir el nombre)
 <!-- field:ios_keywords max:100 -->
-puntos,marcador,tranca,parejas,mesa,venezuela,cochina,partida,contador,juego,fichas,revancha
+puntos,marcador,salida,parejas,mesa,venezuela,cochina,partida,contador,juego,fichas,revancha
 <!-- /field -->
 
 ### Descripción (máx. 4000)
